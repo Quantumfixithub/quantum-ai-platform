@@ -1,0 +1,9 @@
+{
+    "customer_created": "Customer {name} was added.",
+    "lead_created": "New lead: {name}",
+    "lead_status_changed": "Lead {name} status changed to {status}.",
+    "lead_converted": "Lead {name} was converted to a customer.",
+    "note_added": "Note added to {entity_type} #{entity_id}.",
+    "test_key_6a4791a8e4996": "Test translation value",
+    "test_key_6a4791be4a590": "Test translation value"
+}

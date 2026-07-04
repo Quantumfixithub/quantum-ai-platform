@@ -1,0 +1,38 @@
+# Version control
+.git
+.gitignore
+
+# Local env / secrets — never bake real secrets into the image
+.env
+.env.*
+!.env.example
+
+# Dependency directories (installed fresh during the Docker build)
+vendor/
+node_modules/
+
+# Runtime/writable data — created at container start, not part of the image
+storage/uploads/
+storage/backups/
+storage/logs/
+storage/cache/
+storage/temp/
+storage/install.lock
+
+# Tests, docs, CI — not needed at runtime
+tests/
+README.md
+DEPLOYMENT.md
+*.md
+
+# Local dev tooling
+docker-compose.yml
+docker-compose.override.yml
+
+# Editor / OS cruft
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Composer lock is intentionally NOT ignored — see .gitignore note.

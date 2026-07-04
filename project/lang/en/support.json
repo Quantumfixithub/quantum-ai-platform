@@ -1,0 +1,15 @@
+{
+    "ticket_opened": "Ticket {ticket_number} has been opened.",
+    "ticket_assigned": "Ticket {ticket_number} assigned to {agent_name}.",
+    "ticket_resolved": "Ticket {ticket_number} has been resolved.",
+    "ticket_overdue": "Ticket {ticket_number} is overdue.",
+    "status_open": "Open",
+    "status_in_progress": "In Progress",
+    "status_pending_customer": "Pending Customer",
+    "status_resolved": "Resolved",
+    "status_closed": "Closed",
+    "priority_low": "Low",
+    "priority_medium": "Medium",
+    "priority_high": "High",
+    "priority_urgent": "Urgent"
+}

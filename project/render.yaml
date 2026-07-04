@@ -1,0 +1,240 @@
+# ─────────────────────────────────────────────────────────────────────────
+# Quantum AI Platform — Render Blueprint
+#
+# Deploy: push this repo to GitHub/GitLab/Bitbucket, then in the Render
+# Dashboard choose New > Blueprint and point it at the repo. See
+# DEPLOYMENT.md for the full walkthrough.
+#
+# Services defined here:
+#   quantum-ai-mysql     Private Service — MySQL 8 (Render has no managed
+#                         MySQL product, so this runs the official mysql:8.0
+#                         image on a persistent disk; internal-only, never
+#                         exposed to the public internet).
+#   quantum-ai-web        Web Service — nginx + php-fpm (this repo's
+#                         Dockerfile), public HTTPS endpoint, runs pending
+#                         migrations automatically on every boot.
+#   quantum-ai-worker     Background Worker — php bin/worker.php default
+#                         (queue consumer; add more worker services the
+#                         same way if you split work across queues later).
+#   quantum-ai-scheduler  Cron Job — php bin/scheduler.php, once per minute
+#                         (replaces the traditional VPS crontab entry).
+#
+# Notes:
+#   - Private services, background workers, and cron jobs all require a
+#     paid instance type on Render (no Free tier). Only quantum-ai-web can
+#     run on Free, and only if you remove its `disk:` block (Free web
+#     services cannot attach a persistent disk — uploads/backups/logs
+#     would then be ephemeral). See DEPLOYMENT.md for both paths.
+#   - APP_ENCRYPTION_KEY and the MySQL password are generated ONCE (on
+#     quantum-ai-web and quantum-ai-mysql respectively) and referenced by
+#     every other service via `fromService.envVarKey`, so every process
+#     shares the exact same values — required for AES-256-GCM decryption
+#     and DB auth to work consistently across services.
+# ─────────────────────────────────────────────────────────────────────────
+
+services:
+  # ── MySQL 8 (private service + persistent disk) ──────────────────────
+  - type: pserv
+    name: quantum-ai-mysql
+    runtime: image
+    region: oregon
+    plan: starter
+    image:
+      url: docker.io/library/mysql:8.0
+    disk:
+      name: quantum-ai-mysql-data
+      mountPath: /var/lib/mysql
+      sizeGB: 10
+    envVars:
+      - key: MYSQL_DATABASE
+        value: quantum_ai
+      - key: MYSQL_USER
+        value: quantum_ai_user
+      - key: MYSQL_PASSWORD
+        generateValue: true
+      - key: MYSQL_ROOT_PASSWORD
+        generateValue: true
+
+  # ── Web service (nginx + php-fpm, public) ──────────────────────────────
+  - type: web
+    name: quantum-ai-web
+    runtime: docker
+    region: oregon
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    numInstances: 1
+    disk:
+      name: quantum-ai-storage
+      mountPath: /var/www/html/storage
+      sizeGB: 5
+    # Migrations run automatically at container boot (docker/start-web.sh),
+    # which works on every plan including Free. If you're on a paid plan
+    # and prefer to run migrations as a separate pre-deploy step instead,
+    # uncomment the line below — either mechanism is safe since migrations
+    # are idempotent.
+    # preDeployCommand: php bin/migrate.php
+    envVars:
+      - key: APP_NAME
+        value: "Quantum AI Platform"
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_URL
+        fromService:
+          type: web
+          name: quantum-ai-web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: INSTALLED
+        value: "true"
+      - key: APP_ENCRYPTION_KEY
+        generateValue: true
+      - key: APP_SESSION_SECRET
+        generateValue: true
+      - key: DB_HOST
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          property: host
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_NAME
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          envVarKey: MYSQL_DATABASE
+      - key: DB_USER
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          envVarKey: MYSQL_USER
+      - key: DB_PASS
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          envVarKey: MYSQL_PASSWORD
+      - key: CACHE_DRIVER
+        value: file
+      - key: REDIS_URL
+        value: ""
+      - key: QUEUE_DRIVER
+        value: database
+      # Platform-level AI provider fallback keys — optional, provide your
+      # own values in the Render Dashboard after the Blueprint is created
+      # (sync: false means Render prompts you for these instead of
+      # storing a value in this file).
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+
+  # ── Background worker (queue consumer) ──────────────────────────────────
+  - type: worker
+    name: quantum-ai-worker
+    runtime: docker
+    region: oregon
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: "php bin/worker.php default --sleep=3"
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: INSTALLED
+        value: "true"
+      - key: APP_ENCRYPTION_KEY
+        fromService:
+          type: web
+          name: quantum-ai-web
+          envVarKey: APP_ENCRYPTION_KEY
+      - key: DB_HOST
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          property: host
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_NAME
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          envVarKey: MYSQL_DATABASE
+      - key: DB_USER
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          envVarKey: MYSQL_USER
+      - key: DB_PASS
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          envVarKey: MYSQL_PASSWORD
+      - key: CACHE_DRIVER
+        value: file
+      - key: QUEUE_DRIVER
+        value: database
+      - key: WORKER_MAX_JOBS
+        value: "500"
+      - key: WORKER_SLEEP
+        value: "3"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+
+  # ── Scheduler (replaces the VPS crontab entry) ──────────────────────────
+  - type: cron
+    name: quantum-ai-scheduler
+    runtime: docker
+    region: oregon
+    plan: starter
+    schedule: "* * * * *"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: "php bin/scheduler.php"
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: INSTALLED
+        value: "true"
+      - key: APP_ENCRYPTION_KEY
+        fromService:
+          type: web
+          name: quantum-ai-web
+          envVarKey: APP_ENCRYPTION_KEY
+      - key: DB_HOST
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          property: host
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_NAME
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          envVarKey: MYSQL_DATABASE
+      - key: DB_USER
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          envVarKey: MYSQL_USER
+      - key: DB_PASS
+        fromService:
+          type: pserv
+          name: quantum-ai-mysql
+          envVarKey: MYSQL_PASSWORD
+      - key: CACHE_DRIVER
+        value: file
+      - key: QUEUE_DRIVER
+        value: database

@@ -1,0 +1,31 @@
+# Dependencies
+/vendor/
+/node_modules/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data (created automatically; never commit uploaded/generated content)
+/storage/uploads/
+/storage/backups/
+/storage/logs/
+/storage/cache/
+/storage/temp/
+/storage/install.lock
+
+# Composer lock file: commit this once you've run `composer install` locally
+# so builds are reproducible. It's absent from this scaffold because no
+# third-party runtime packages are required yet (see composer.json).
+# composer.lock
+
+# Editor / OS cruft
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Test/coverage output
+/.phpunit.cache/
+/coverage/
